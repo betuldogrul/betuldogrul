@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Masal kadrosu</title>
+<meta name="claude:search" content="Beş özgün 3D masal kahramanını gösteren etkileşimli sahne: Nar, Lodos, Süreyya, Çini ve Defne. Karakter seçilir, sürükleyerek döndürülür, selam verdirilir, yürütülür ve kıyafet rengi değiştirilir. Gün batımında tepeler ve ay önünde durur. 3D karakter vitrini, character viewer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Yeseva+One&family=Nunito+Sans:wght@400;600;700&display=swap">
+<style>
+:root{color-scheme:dark;--plum:#3b1238;--deep:#2a0b29;--cream:#fff2dc;--sun:#ffc24f}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;display:flex;flex-direction:column;background:var(--plum);color:var(--cream);font:16px/1.5 "Nunito Sans",system-ui,sans-serif;overflow:hidden}
+#stage{position:relative;flex:1;min-height:0;background:linear-gradient(#2f5590,#e9929b 62%,#ffd9a6);overflow:hidden}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+canvas:active{cursor:grabbing}
+header{position:absolute;z-index:1;top:0;left:0;right:0;padding:18px max(16px,3vw);pointer-events:none;text-shadow:0 1px 14px #1d315f}
+h1,h2{font-family:"Yeseva One",Georgia,serif;font-weight:400;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,4.6vw,50px)}
+header p{margin:6px 0 0}
+.solo h1{font-size:24px}.solo #hint{display:none}
+#msg{position:absolute;inset:auto 16px 24px;text-align:center;font-weight:700;color:var(--deep)}
+section{flex:none;padding:14px max(16px,3vw) 18px;display:grid;gap:12px 32px}
+nav{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none}
+button{font:inherit;font-weight:700;color:inherit;background:none;border:0;min-height:44px;padding:0 16px;border-radius:22px;cursor:pointer;white-space:nowrap;flex:none}
+nav button:hover{background:#5a2454}
+nav [aria-pressed=true]{background:var(--cream);color:var(--deep)}
+button:focus-visible{outline:3px solid var(--sun);outline-offset:-3px}
+#info{display:grid;gap:12px 40px;align-items:center}
+h2{font-size:32px}h2+p{margin:2px 0 4px;color:var(--sun);font-weight:700}#about{margin:0;max-width:60ch}
+#tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#tools .go{background:var(--sun);color:var(--deep)}#tools .go:hover{background:#ffd685}
+#dress{display:flex;gap:4px;align-items:center;margin-left:4px}
+#dress button{width:44px;padding:7px;border-radius:50%}
+#dress i{display:block;width:30px;height:30px;border-radius:50%;border:2px solid var(--cream)}
+#dress [aria-pressed=true]{background:var(--cream)}
+[hidden]{display:none!important}
+@media(min-width:820px){#info{grid-template-columns:minmax(0,1fr) auto}}
+@media(max-width:480px){nav{gap:0;justify-content:space-between}nav button{padding:0 9px;font-size:15px}h2{font-size:28px}}
+</style>
+</head>
+<body>
+<div id="stage">
+  <header><h1>Masal kadrosu</h1><p id="hint">Bir karaktere dokun, sürükleyip etrafında dön.</p></header>
+  <canvas id="c" aria-label="Beş 3D masal karakterinin durduğu sahne"></canvas>
+  <p id="msg" role="status">Karakterler hazırlanıyor…</p>
+</div>
+<section>
+  <nav id="cast" aria-label="Karakterler"></nav>
+  <div id="info">
+    <div><h2 id="name">Beş özgün kahraman</h2><p id="role">Yakından görmek için birini seç</p><p id="about">Hepsi bu dünya için sıfırdan tasarlandı. Adları, kıyafetleri ve hikâyeleri değiştirilebilir.</p></div>
+    <div id="tools">
+      <button class="go" id="a-selam" data-act="selam">Selam ver</button><button class="go" id="a-don" data-act="don">Dön</button><button class="go" id="a-yuru" data-act="yuru">Yürü</button>
+      <div id="dress" role="group" aria-label="Kıyafet rengi"></div>
+    </div>
+  </div>
+</section>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.min.js"></script>
+<script src="characters.js"></script>
+<script>
+{
+const $ = i => document.getElementById(i), msg = $('msg'), stage = $('stage');
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const start = async () => {
+  if (!window.THREE || !window.MasalKadro) throw Error('Kütüphane yüklenemedi. Sayfayı yenile.');
+  const T = THREE, { CAST, build } = MasalKadro, R = new T.WebGLRenderer({ canvas: $('c'), antialias: true });
+  R.setPixelRatio(Math.min(devicePixelRatio, 2)); R.shadowMap.enabled = true; R.shadowMap.type = T.PCFSoftShadowMap;
+  R.toneMapping = T.ACESFilmicToneMapping; R.toneMappingExposure = .98;
+  const S = new T.Scene(), cam = new T.PerspectiveCamera(26, 1, .1, 200);
+  S.fog = new T.Fog('#f0a79f', 22, 75);
+
+  /* gökyüzü */
+  const sky = (k = 1) => new T.Mesh(new T.SphereGeometry(90, 32, 32), new T.ShaderMaterial({ side: T.BackSide, depthWrite: false, fog: false,
+    vertexShader: 'varying vec3 p;void main(){p=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: `varying vec3 p;void main(){float h=p.y;vec3 a=vec3(1.,.70,.42),b=vec3(.86,.34,.38),c=vec3(.09,.19,.42);vec3 q=mix(a,b,smoothstep(-.02,.13,h));q=mix(q,c,smoothstep(.1,.42,h));gl_FragColor=vec4(q*${k.toFixed(1)},1.);${k === 1 ? '\n#include <colorspace_fragment>\n' : ''}}` }));
+  S.add(sky());
+  const env = new T.Scene(); env.add(sky(1.5)); const lamp = new T.Mesh(new T.SphereGeometry(9, 16, 16), new T.MeshBasicMaterial({ color: new T.Color(9, 8, 6.5) })); lamp.position.set(-24, 34, 34); env.add(lamp);
+  S.environment = new T.PMREMGenerator(R).fromScene(env, .03).texture;
+  const key = new T.DirectionalLight('#fff0d8', 1.75); key.position.set(-5, 9, 9); key.castShadow = true; key.shadow.mapSize.set(2048, 2048); key.shadow.bias = -.0006; key.shadow.normalBias = .025;
+  Object.assign(key.shadow.camera, { left: -6, right: 6, top: 6, bottom: -4, far: 30 }); S.add(key);
+  const rim = new T.DirectionalLight('#ff9d86', 2.2); rim.position.set(6, 5, -7); S.add(rim, new T.HemisphereLight('#cfdcff', '#d98a76', .75));
+
+  /* ay, yıldızlar, tepeler */
+  const flat = (c, o) => new T.MeshBasicMaterial({ color: c, fog: false, toneMapped: false, ...o });
+  const moon = new T.Mesh(new T.CircleGeometry(4.6, 72), flat('#fff0cf')); moon.position.set(6.5, 13.2, -60); S.add(moon);
+  const halo = new T.Mesh(new T.CircleGeometry(6.4, 72), flat('#ffe0b8', { transparent: true, opacity: .16 })); halo.position.set(6.5, 13.2, -60.5); S.add(halo);
+  const pts = []; for (let i = 0; i < 260; i++) { const a = Math.random() * 6.3, e = .24 + Math.random() * .9; pts.push(Math.cos(a) * Math.cos(e) * 80, Math.sin(e) * 80, Math.sin(a) * Math.cos(e) * 80); }
+  const sg = new T.BufferGeometry(); sg.setAttribute('position', new T.Float32BufferAttribute(pts, 3)); S.add(new T.Points(sg, new T.PointsMaterial({ color: '#fff3d6', size: 2.2, sizeAttenuation: false, transparent: true, opacity: .8, fog: false })));
+  const lambert = c => new T.MeshStandardMaterial({ color: c, roughness: 1 });
+  const hill = (x, z, r, h, c) => { const m = new T.Mesh(new T.SphereGeometry(1, 48, 24), lambert(c)); m.scale.set(r, h, r * .7); m.position.set(x, -1.2, z); S.add(m); };
+  [[-20, -46, 20, 8, '#5d7fa0'], [18, -50, 24, 9, '#5d7fa0'], [0, -40, 18, 4.6, '#4f8a93'], [-15, -26, 11, 4.4, '#3f8b7f'], [15, -25, 12, 4.8, '#3f8b7f'], [-27, -14, 10, 4, '#3f8b7f'], [28, -10, 11, 4, '#3f8b7f'], [-20, 22, 12, 4, '#3f8b7f'], [20, 24, 12, 4, '#3f8b7f'], [0, 34, 16, 5, '#4f8a93']].forEach(a => hill(...a));
+  const ground = new T.Mesh(new T.CircleGeometry(60, 64), lambert('#4d9a72')); ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; S.add(ground);
+  // tepelerdeki fenerli ince kuleler
+  [[-13.5, 2.4, -25, 1], [-11.4, 2, -24, .7], [15.5, 2.8, -24, 1.1]].forEach(([x, y, z, k]) => { const g = new T.Group(); g.position.set(x, y, z); g.scale.setScalar(k * 1.3);
+    const m = (geo, c, py, e) => { const o = new T.Mesh(geo, e ? flat(c) : lambert(c)); o.position.y = py; g.add(o); }; m(new T.CylinderGeometry(.42, .62, 3.6, 20), '#ffe6cf', 1.6); m(new T.CylinderGeometry(.62, .5, .2, 20), '#d9604f', 3.4); m(new T.CylinderGeometry(.36, .36, .6, 20), '#ffdf8a', 3.8, 1); m(new T.SphereGeometry(.56, 24, 12, 0, 6.3, 0, 1.57), '#d9604f', 4.1); m(new T.ConeGeometry(.05, .7, 8), '#ffd37a', 4.9); S.add(g); });
+  const cloud = []; for (const [x, y, z, k] of [[-14, 9.5, -42, 1.2], [18, 7.4, -40, 1], [-3, 13, -52, 1.3], [27, 14, -48, 1.4]]) { const g = new T.Group(); [[0, 0, 1.3], [1.4, -.2, 1], [-1.4, -.25, .95], [2.5, -.45, .6], [-2.5, -.45, .6]].forEach(([a, b, r]) => { const o = new T.Mesh(new T.SphereGeometry(r, 20, 14), flat('#ffd0bd')); o.position.set(a, b, 0); o.scale.y = .62; g.add(o); }); g.position.set(x, y, z); g.scale.setScalar(k); S.add(g); cloud.push(g); }
+  // çimen ve çiçekler
+  const scatter = (geo, m, n, r0, r1, f) => { const o = new T.InstancedMesh(geo, m, n), d = new T.Object3D(); for (let i = 0; i < n; i++) { const a = Math.random() * 6.3, r = r0 + (r1 - r0) * Math.sqrt(Math.random()); d.position.set(Math.cos(a) * r, 0, Math.sin(a) * r); d.rotation.set((Math.random() - .5) * .5, a, (Math.random() - .5) * .5); d.scale.setScalar(.6 + Math.random() * .8); f?.(d, i, o); d.updateMatrix(); o.setMatrixAt(i, d.matrix); } S.add(o); return o; };
+  const blade = new T.ConeGeometry(.025, .26, 4); blade.translate(0, .12, 0); scatter(blade, lambert('#6db87d'), 2600, 1, 15);
+  const fl = new T.SphereGeometry(.065, 10, 8); fl.scale(1, .6, 1); fl.translate(0, .2, 0); const cols = ['#ff7d6e', '#ffd15c', '#fff3e0', '#f59ac0'].map(c => new T.Color(c));
+  scatter(fl, new T.MeshStandardMaterial({ roughness: .7 }), 620, 1.2, 14, (d, i, o) => o.setColorAt(i, cols[i % 4]));
+
+  /* karakterler ve taş kaideler */
+  let saved = {}; try { saved = JSON.parse(localStorage.getItem('masal-kadrosu')) || {}; } catch {}
+  const fit = saved.fit || {}, slots = [], stone = lambert('#ecd2bd'), cap = lambert('#fff0dd');
+  for (const [i, d] of CAST.entries()) {
+    msg.textContent = `${d.name} hazırlanıyor (${i + 1}/5)…`; await new Promise(r => setTimeout(r, 15));
+    const g = new T.Group(), b = new T.Mesh(new T.CylinderGeometry(.95, 1.02, 1, 64), stone), t = new T.Mesh(new T.CylinderGeometry(.99, .99, .07, 64), cap);
+    b.castShadow = b.receiveShadow = t.castShadow = t.receiveShadow = true; b.userData.id = t.userData.id = d.id; const up = new T.Group(); g.add(b, t, up); S.add(g);
+    if (!(fit[d.id] in d.outfits)) fit[d.id] = 0; const k = build(d.id, fit[d.id]); up.add(k.root); slots.push({ d, g, b, t, up, k });
+  }
+  const layout = tall => slots.forEach((s, i) => { const [x, z, h] = (tall ? [[-1.45, 1, .12], [-.85, -1, 1.7], [0, 1.4, .12], [.95, -1, 1.7], [1.45, 1, .12]] : [[-2.05, .55, .14], [-3.75, -.35, .5], [0, 1, .14], [3.75, -.35, .5], [2.05, .55, .14]])[i];
+    s.g.position.set(x, 0, z); s.b.scale.y = h; s.b.position.y = h / 2; s.t.position.y = h; s.up.position.y = h + .035; s.h = h; s.g.rotation.y = tall ? -x * .06 : -x * .07; moon.position.y = halo.position.y = tall ? 7.8 : 13.2; });
+
+  /* seçim ve arayüz */
+  let sel = null, yaw = 0, pitch = .05, zoom = 1, tall = null; const look = new T.Vector3(0, 1.6, 0), at = new T.Vector3(), eye = new T.Vector3(); let dist = 16, first = true;
+  const cur = () => slots.find(s => s.d.id === sel);
+  const ui = () => {
+    $('cast').innerHTML = [{ id: '', name: 'Hepsi' }, ...CAST].map(d => `<button id="k-${d.id || 'hepsi'}" data-id="${d.id}" aria-pressed="${(sel || '') === d.id}">${d.name}</button>`).join('');
+    const s = cur(); if (s) { $('name').textContent = s.d.name; $('role').textContent = s.d.role; $('about').textContent = s.d.about; } else { $('name').textContent = 'Beş özgün kahraman'; $('role').textContent = 'Yakından görmek için birini seç'; $('about').textContent = 'Hepsi bu dünya için sıfırdan tasarlandı. Adları, kıyafetleri ve hikâyeleri değiştirilebilir.'; }
+    $('dress').hidden = !s; if (s) $('dress').innerHTML = s.d.outfits.map((o, i) => `<button id="d-${i}" data-fit="${i}" aria-label="${i + 1}. kıyafet rengi" aria-pressed="${fit[sel] === i}"><i style="background:linear-gradient(135deg,${o[0]} 50%,${o[1]} 50%)"></i></button>`).join('');
+  };
+  const pick = id => { sel = id || null; slots.forEach(s => s.g.visible = !sel || s.d.id === sel); stage.classList.toggle('solo', !!sel); yaw = 0; pitch = .05; zoom = 1; ui(); $('k-' + (sel || 'hepsi')).scrollIntoView({ block: 'nearest', inline: 'nearest' }); if (sel && !calm) cur().k.play('selam'); };
+  $('cast').onclick = e => { const b = e.target.closest('button'); if (b) { pick(b.dataset.id); $('k-' + (sel || 'hepsi')).focus(); } };
+  $('tools').onclick = e => { const b = e.target.closest('button'); if (!b) return;
+    if (b.dataset.act) (sel ? [cur()] : slots).forEach(s => s.k.play(b.dataset.act === 'yuru' && s.k.action === 'yuru' ? 'dur' : b.dataset.act));
+    if (b.dataset.fit) { const s = cur(), i = +b.dataset.fit; fit[sel] = i; s.k.dispose(); s.k = build(sel, i); s.up.add(s.k.root); if (!calm) s.k.play('don'); try { localStorage.setItem('masal-kadrosu', JSON.stringify({ fit })); } catch {} ui(); $('d-' + i).focus(); } };
+  const P = new Map(); let moved = 0, gap = 0; const cv = $('c'), ray = new T.Raycaster();
+  cv.onpointerdown = e => { cv.setPointerCapture(e.pointerId); P.set(e.pointerId, [e.clientX, e.clientY]); moved = 0; gap = 0; };
+  cv.onpointermove = e => { const p = P.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; P.set(e.pointerId, [e.clientX, e.clientY]); moved += Math.abs(dx) + Math.abs(dy);
+    if (P.size > 1) { const [a, b] = [...P.values()], g = Math.hypot(a[0] - b[0], a[1] - b[1]); if (gap) zoom = Math.min(1.5, Math.max(.35, zoom * gap / g)); gap = g; return; }
+    yaw -= dx * .009; if (!sel) yaw = Math.max(-.7, Math.min(.7, yaw)); pitch = Math.max(-.04, Math.min(.7, pitch + dy * .005)); };
+  cv.onpointerup = cv.onpointercancel = e => { P.delete(e.pointerId); if (moved > 8 || e.type !== 'pointerup') return; const r = cv.getBoundingClientRect(); ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2), cam);
+    const hit = ray.intersectObjects(slots.map(s => s.g).filter(g => g.visible), true)[0]; if (hit) sel === hit.object.userData.id ? cur().k.play('selam') : pick(hit.object.userData.id); };
+  cv.addEventListener('wheel', e => { e.preventDefault(); zoom = Math.min(1.5, Math.max(.35, zoom * Math.exp(e.deltaY * .001))); }, { passive: false });
+  addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { const n = [null, ...CAST.map(c => c.id)]; pick(n[(n.indexOf(sel) + d + n.length) % n.length]); } });
+
+  const size = () => { const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return; R.setSize(w, h, false); cam.aspect = w / h; cam.updateProjectionMatrix(); const t = w / h < 1.15; if (t !== tall) layout(tall = t); };
+  const ro = new ResizeObserver(size); ro.observe(stage); size(); ui(); msg.hidden = true;
+  const clock = new T.Clock(); let time = 0;
+  const frame = () => {
+    const dt = Math.min(.05, clock.getDelta()); time += dt; const s = cur(), half = Math.tan(cam.fov * Math.PI / 360), a = cam.aspect;
+    let goal, D; if (s) { s.g.getWorldPosition(at); goal = at.clone().setY(s.h + 1.78 + (1 - Math.min(1, zoom)) * 1.05); D = Math.max(2.2 / half, 1.12 / half / a) * zoom; }
+    else { goal = new T.Vector3(0, tall ? 2.95 : 2.15, 0); D = (tall ? Math.max(3.4 / half, 2.6 / half / a) : Math.max(2.6 / half, 4.9 / half / a)) * zoom + 1; }
+    const k = first || calm ? 1 : 1 - Math.exp(-dt * 5); first = false; look.lerp(goal, k); dist += (D - dist) * k;
+    const y0 = yaw + (s ? s.g.rotation.y : 0); eye.set(Math.sin(y0) * Math.cos(pitch), Math.sin(pitch), Math.cos(y0) * Math.cos(pitch)).multiplyScalar(dist).add(look); eye.y = Math.max(.35, eye.y);
+    calm ? cam.position.copy(eye) : cam.position.lerp(eye, Math.min(1, k * 2.2)); cam.lookAt(look);
+    slots.forEach(q => q.k.update(dt, time, calm)); if (!calm) cloud.forEach((c, i) => c.position.x += dt * .06 * (i % 2 ? 1 : -1)); R.render(S, cam);
+  };
+  cam.position.set(0, 2.5, 16); R.setAnimationLoop(frame);
+  window.masal = { pick, set(y, p, z) { yaw = y; pitch = p; zoom = z; } };
+};
+start().catch(e => { msg.hidden = false; msg.textContent = 'Sahne açılamadı: ' + e.message; console.error(e); });
+}
+</script>
+</body>
+</html>
